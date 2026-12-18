@@ -23,6 +23,7 @@ How this package compares to Laravel's built-in logging and [Spatie Activity Log
 | **Records & storage** | | | |
 | [Durable database table](#database-persistence) | ❌ | ✅ | ✅ |
 | [System log-channel output](#basic-usage) | ✅ | ❌ | ✅ |
+| [Rolled-back changes leave no log entry](#logging-inside-database-transactions) | ❌ | ✅ | ✅ |
 | [Configurable table & model](#database-persistence) | ❌ | ✅ | ✅ |
 | [UUIDv7 primary keys](#publish-the-config-and-migration) | ❌ | ❌ | ✅ |
 | [Soft deletes (recoverable)](#immutability) | ❌ | ❌ | ✅ |
@@ -1147,6 +1148,46 @@ The parsed and formatted schema is always returned as an array.
 | `true`  | `true`        | Log entry is created. Database row is persisted.                   |
 | `false` | `true`        | No log is created. Database row is persisted.                      |
 | `false` | `false`       | No log or database row is created. Used for schema parsing.        |
+
+### Logging Inside Database Transactions
+
+When you call `AuditLog::create()` inside a database transaction, the system log entry is written when the transaction commits, through the connection's `afterCommit()`. If the transaction rolls back, the entry is dropped along with its database row, so the log never records a change that didn't happen. Outside a transaction, the entry is written immediately.
+
+```php
+use BoldlyGrow\AuditLog\AuditLog;
+use Illuminate\Support\Facades\DB;
+
+DB::transaction(function () use ($users) {
+    foreach ($users as $user) {
+        $user->update(['state' => 'suspended']);
+
+        AuditLog::create(
+            // ...
+            database: true,
+            log: true,
+            // ...
+        );
+    }
+
+    // If this throws, the updates, their audit log rows, and their log entries are all rolled back.
+    $this->checkLicenseSeats();
+});
+```
+
+- The entry waits for a transaction on the connection of `config('audit-log.database.model')`, which is the transaction that holds its database row. When database persistence is disabled, it waits for a transaction on the default connection.
+- A savepoint (a nested `DB::transaction()`) that rolls back drops only the entries created inside it.
+- The package's own warnings, such as a missing audit log table, are written immediately.
+- The array that `create()` returns is the same either way.
+- To record a failure that rolls a transaction back, call `AuditLog::create()` after the transaction (for example in a `catch` block), so that the rollback doesn't drop it.
+- In your application's tests, the `RefreshDatabase` and `DatabaseTransactions` traits wrap each test in a transaction, but Laravel runs after-commit callbacks immediately while only that transaction is open, so log assertions keep working.
+
+To write every entry immediately, as 3.0 did, set `log.after_commit` to `false` in your published `config/audit-log.php`:
+
+```php
+'log' => [
+    'after_commit' => false,
+],
+```
 
 ## Response Schema
 

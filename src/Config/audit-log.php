@@ -59,6 +59,19 @@ return [
         'namespace' => 'App\\Models\\',
     ],
 
+    'log' => [
+        /*
+         | Whether a system log entry created inside a database transaction is
+         | written only when that transaction commits. A transaction that rolls
+         | back takes its audit log database rows with it; with this on, it takes
+         | their system log entries too, so the log never records a change that
+         | didn't happen. A savepoint that rolls back drops only its own entries.
+         | Outside a transaction, entries are written immediately either way. Set
+         | this to false to write every entry immediately, as 3.0 did.
+         */
+        'after_commit' => true,
+    ],
+
     'database' => [
         /*
          | Whether audit events passed with `database: true` are persisted to the

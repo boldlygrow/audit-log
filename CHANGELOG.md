@@ -4,6 +4,21 @@ All notable changes to `boldlygrow/audit-log` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **The `log.after_commit` config option**
+    - Set it to `false` to write every system log entry immediately, as 3.0 did. It defaults to `true` (see **Changed**).
+
+### Changed
+
+- **A system log entry created inside a database transaction is written when the transaction commits**
+    - When `AuditLog::create()` is called inside a transaction, its system log entry is written through the connection's `afterCommit()`, and dropped if the transaction, or the savepoint it was created in, rolls back. Outside a transaction, it's written immediately, as before.
+    - It waits for a transaction on the connection of `config('audit-log.database.model')`, the one that holds its database row, or on the default connection when database persistence is disabled. The package's own warnings, such as a missing table, are still written immediately.
+    - **Why:** The database row of an audit event rolls back with its transaction, but its system log entry was written immediately and stayed. A batch that failed partway left log entries, and the alerts and SIEM records built from them, for changes that never happened.
+    - **How:** Most applications need no changes, including their tests, since Laravel's `RefreshDatabase` and `DatabaseTransactions` traits run after-commit callbacks immediately. If an event records a failure that rolls its transaction back, call `AuditLog::create()` after the transaction (for example in a `catch` block). A published `config/audit-log.php` doesn't have the new key, so the default (`true`) applies until you add it.
+
 ## [3.0.0] - 2026-10-31
 
 ### Overview
@@ -326,6 +341,7 @@ This initial release adds the `Log::create()` method and defines the standardize
 - Add `.gitlab-ci.yml` for CI/CD testing
 - Add `README.md` with example usage
 
+[Unreleased]: https://github.com/boldlygrow/audit-log/compare/3.0.0...HEAD
 [3.0.0]: https://github.com/boldlygrow/audit-log/compare/2.0.1...3.0.0
 [2.0.1]: https://github.com/boldlygrow/audit-log/compare/2.0...2.0.1
 [2.0.0]: https://github.com/boldlygrow/audit-log/compare/1.3...2.0
