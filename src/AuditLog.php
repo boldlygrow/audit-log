@@ -13,11 +13,15 @@ use BoldlyGrow\AuditLog\Exceptions\ValidationException;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log as LaravelLog;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
 
 class AuditLog
 {
@@ -107,7 +111,10 @@ class AuditLog
      *                                                    indexable identifiers used by your application or business logic.
      * @param  bool              $log                     (optional) Whether to create a system log entry for this event.
      *                                                    This is used in conjunction `transaction` or only returning a
-     *                                                    parsed array. (default: true)
+     *                                                    parsed array. Inside a database transaction, the entry is
+     *                                                    written when the transaction commits and dropped if it rolls
+     *                                                    back (see `config('audit-log.log.after_commit')`).
+     *                                                    (default: true)
      * @param  array<mixed>      $metadata                (optional) An array of custom metadata that should be included in
      *                                                    the log
      * @param  ?string           $occurred_at             (optional) A datetime that will be formatted with Carbon for when the
@@ -401,7 +408,7 @@ class AuditLog
 
         if ($log) {
             $class_line = preg_replace('/::\w+/', '', Str::afterLast($method, '\\'));
-            LaravelLog::log(
+            self::writeLog(
                 level: $level,
                 message: $class_line . ' ' . $message,
                 context: array_merge(
@@ -654,6 +661,73 @@ class AuditLog
             ->merge($filtered_data)
             ->merge($dump['strings'])
             ->toArray();
+    }
+
+    /**
+     * Write the system log entry, after the open database transaction commits
+     *
+     * When `config('audit-log.log.after_commit')` is true and a transaction is
+     * open on the audit log's database connection, the entry is written when
+     * that transaction commits, through the connection's `afterCommit()`, and
+     * is dropped if the transaction (or the savepoint it was created in) rolls
+     * back, the same as its database row. Otherwise it is written immediately.
+     *
+     * @param  string                $level    The log level for the log entry
+     * @param  string                $message  The prefixed log message
+     * @param  array<string, mixed>  $context  The log context, already resolved
+     */
+    private static function writeLog(string $level, string $message, array $context): void
+    {
+        $written = false;
+        $write = function () use ($level, $message, $context, &$written): void {
+            $written = true;
+            LaravelLog::log(level: $level, message: $message, context: $context);
+        };
+
+        $connection = config('audit-log.log.after_commit', true) ? self::openTransactionConnection() : null;
+
+        if ($connection === null) {
+            $write();
+
+            return;
+        }
+
+        try {
+            $connection->afterCommit($write);
+        } catch (RuntimeException $exception) {
+            // The connection has no transaction manager (it was created outside of
+            // Laravel's database service provider), so the entry can't wait for the
+            // commit. Rethrow anything that the log write itself threw.
+            if ($written) {
+                throw $exception;
+            }
+
+            $write();
+        }
+    }
+
+    /**
+     * The audit log's database connection, if a transaction is open on it
+     *
+     * This is the connection of the model in `config('audit-log.database.model')`
+     * when database persistence is enabled, so that the log entry waits for the
+     * same transaction as its database row, and the default connection otherwise.
+     * An application without a database (or without a usable connection) gets
+     * null, and the entry is written immediately.
+     */
+    private static function openTransactionConnection(): ?Connection
+    {
+        try {
+            $model = config('audit-log.database.model');
+
+            $connection = config('audit-log.database.enabled') && is_string($model) && is_subclass_of($model, Model::class)
+                ? (new $model)->getConnection()
+                : DB::connection();
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $connection->transactionLevel() > 0 ? $connection : null;
     }
 
     /**
