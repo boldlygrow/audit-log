@@ -4,6 +4,17 @@ All notable changes to `boldlygrow/audit-log` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-19
+
+### Added
+
+- **The `log.after_commit` config option**
+    - With it on, a system log entry that `AuditLog::create()` creates inside a database transaction is written when the transaction commits, and dropped if the transaction, or the savepoint (a nested `DB::transaction()`) it was created in, rolls back, the same as its database row. Outside a transaction, the entry is written immediately.
+    - It waits for a transaction on the connection of the model in `config('audit-log.database.model')`, which holds the event's database row, or on the default connection when database persistence is disabled. The package's own warnings, such as a missing audit log table, are always written immediately.
+    - It defaults to `false`, in the config file and in the code, so nothing changes until you turn it on.
+    - **Why:** A transaction that rolled back took its audit log database rows with it but left their system log entries, so a batch that failed partway left log entries, and the alerts and SIEM records built from them, for changes that never happened.
+    - **How:** Set `log.after_commit` to `true` in your published `config/audit-log.php` (see [Logging Inside Database Transactions](README.md#logging-inside-database-transactions)). First, move the events that must outlive a rollback after the transaction, such as an entry for an API call made inside it, including the BoldlyGrow API clients' entry for each request, or for the failure that rolled it back.
+
 ## [3.0.0] - 2026-10-31
 
 ### Overview
@@ -326,6 +337,7 @@ This initial release adds the `Log::create()` method and defines the standardize
 - Add `.gitlab-ci.yml` for CI/CD testing
 - Add `README.md` with example usage
 
+[3.1.0]: https://github.com/boldlygrow/audit-log/compare/3.0.0...3.1.0
 [3.0.0]: https://github.com/boldlygrow/audit-log/compare/2.0.1...3.0.0
 [2.0.1]: https://github.com/boldlygrow/audit-log/compare/2.0...2.0.1
 [2.0.0]: https://github.com/boldlygrow/audit-log/compare/1.3...2.0
