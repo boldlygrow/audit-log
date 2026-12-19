@@ -59,6 +59,24 @@ return [
         'namespace' => 'App\\Models\\',
     ],
 
+    'log' => [
+        /*
+         | Whether a system log entry created inside a database transaction is
+         | written only when that transaction commits. A transaction that rolls
+         | back takes its audit log database rows with it; with this on, it takes
+         | their system log entries too. A savepoint that rolls back drops only
+         | its own entries. Outside a transaction, entries are written
+         | immediately either way.
+         |
+         | It's off by default, because a rollback would also drop the entries
+         | for what it can't undo, such as an API call made inside the
+         | transaction, and for the failure that rolled it back. Turn it on when
+         | the events that you create inside transactions describe database
+         | changes, and create the others after the transaction.
+         */
+        'after_commit' => false,
+    ],
+
     'database' => [
         /*
          | Whether audit events passed with `database: true` are persisted to the
