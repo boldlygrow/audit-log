@@ -4,6 +4,32 @@ All notable changes to `boldlygrow/audit-log` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-19
+
+### Overview
+
+This release turns `log.after_commit` on by default. A system log entry that `AuditLog::create()` creates inside a database transaction is written when the transaction commits, and dropped if it rolls back, the same as its database row. A batch that fails partway no longer leaves log entries, or the alerts and SIEM records built from them, for changes that never happened.
+
+It's a major release because a rollback now also drops the entries for what it can't undo, such as an API call made inside the transaction, or an event that records the failure that rolled it back. Read the **Upgrade Steps** if your application calls `AuditLog::create()`, or a package that logs through it, inside a transaction. The `AuditLog::create()` parameters, the database schema, and the supported PHP and Laravel versions are unchanged, and setting `log.after_commit` to `false` keeps the 3.x behavior.
+
+### Changed
+
+- **`log.after_commit` defaults to `true`**
+    - Inside a database transaction, a system log entry is written when the transaction commits, and dropped if the transaction, or the savepoint (a nested `DB::transaction()`) it was created in, rolls back. Outside a transaction, it's written immediately, as before.
+    - The new default also applies to a config published for 3.x that doesn't have the key.
+    - A rollback also drops the entries for what it can't undo: an entry for an API call made inside the transaction, including the BoldlyGrow API clients' entry for each request, and an event that records the failure that rolled the transaction back, such as an `error` event in a `catch` block inside `DB::transaction()` that rethrows.
+    - In your tests, `RefreshDatabase` and `DatabaseTransactions` don't hold entries back on their own, but a log assertion inside a `DB::transaction()` closure runs before the entry is written, so move it after the closure.
+    - **Why:** A transaction that rolled back took its audit log database rows with it but left their system log entries, so a batch that failed partway left log entries for changes that never happened. 3.1.0 added the option off by default, so that applications on `^3.0` didn't change on a `composer update`.
+    - **How:** Create the events that must outlive a rollback after the transaction, for example in a `catch` block around `DB::transaction()`, or set `log.after_commit` to `false` in your published `config/audit-log.php` to keep the 3.x behavior.
+
+### Upgrade Steps
+
+1. **Find the `AuditLog::create()` calls that run inside a database transaction.** Include the code that a `DB::transaction()` closure calls, such as services, jobs, and API clients that log through `AuditLog::create()`.
+2. **Move the events that must outlive a rollback**, such as an API call or the failure that rolls the transaction back, after the transaction. Or set `log.after_commit` to `false` in your published `config/audit-log.php` to write every entry immediately. Both work on 3.1, so you can make the change before you update.
+3. **Update the package.** Change your constraint to `"boldlygrow/audit-log": "^4.0"`, and run `composer update boldlygrow/audit-log`.
+
+No migration is needed.
+
 ## [3.1.0] - 2026-12-19
 
 ### Added
@@ -337,6 +363,7 @@ This initial release adds the `Log::create()` method and defines the standardize
 - Add `.gitlab-ci.yml` for CI/CD testing
 - Add `README.md` with example usage
 
+[4.0.0]: https://github.com/boldlygrow/audit-log/compare/3.1.0...4.0.0
 [3.1.0]: https://github.com/boldlygrow/audit-log/compare/3.0.0...3.1.0
 [3.0.0]: https://github.com/boldlygrow/audit-log/compare/2.0.1...3.0.0
 [2.0.1]: https://github.com/boldlygrow/audit-log/compare/2.0...2.0.1

@@ -106,12 +106,12 @@ Please see [CONTRIBUTING.md](CONTRIBUTING.md) to learn more about how to contrib
 
 ### Upgrade Guide
 
-See the [changelog](CHANGELOG.md) for release notes. If you are upgrading from 2.x, read the [3.0 release notes](CHANGELOG.md#300---2026-10-31) for the supported Laravel versions. If you are upgrading from `provisionesta/audit` (1.x), read the [2.0 release notes](CHANGELOG.md#200---2026-07-20) for the package rename, class rename, and configuration changes.
+See the [changelog](CHANGELOG.md) for release notes. If you are upgrading from 3.x, read the [4.0 release notes](CHANGELOG.md#400---2026-12-19) for the system log entries that are now written when a database transaction commits. If you are upgrading from 2.x, read the [3.0 release notes](CHANGELOG.md#300---2026-10-31) for the supported Laravel versions. If you are upgrading from `provisionesta/audit` (1.x), read the [2.0 release notes](CHANGELOG.md#200---2026-07-20) for the package rename, class rename, and configuration changes.
 
 ### Add Composer Package
 
 ```plain
-composer require boldlygrow/audit-log:^3.0
+composer require boldlygrow/audit-log:^4.0
 ```
 
 The old `provisionesta/audit` package name is retained as a `replace` alias, so existing dependency graphs continue to resolve during the transition.
