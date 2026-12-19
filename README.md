@@ -23,7 +23,7 @@ How this package compares to Laravel's built-in logging and [Spatie Activity Log
 | **Records & storage** | | | |
 | [Durable database table](#database-persistence) | ❌ | ✅ | ✅ |
 | [System log-channel output](#basic-usage) | ✅ | ❌ | ✅ |
-| [Rolled-back changes leave no log entry (opt-in)](#logging-inside-database-transactions) | ❌ | ✅ | ✅ |
+| [Rolled-back changes leave no log entry](#logging-inside-database-transactions) | ❌ | ✅ | ✅ |
 | [Configurable table & model](#database-persistence) | ❌ | ✅ | ✅ |
 | [UUIDv7 primary keys](#publish-the-config-and-migration) | ❌ | ❌ | ✅ |
 | [Soft deletes (recoverable)](#immutability) | ❌ | ❌ | ✅ |
@@ -1151,15 +1151,7 @@ The parsed and formatted schema is always returned as an array.
 
 ### Logging Inside Database Transactions
 
-By default, `AuditLog::create()` writes its system log entry immediately, even inside a database transaction. If the transaction rolls back, its audit log database rows go with it, but the log entries stay. To make the log entries follow the transaction too, set `log.after_commit` to `true` in your published `config/audit-log.php`:
-
-```php
-'log' => [
-    'after_commit' => true,
-],
-```
-
-With it on, an entry created inside a database transaction is written when the transaction commits, through the connection's `afterCommit()`, and dropped if the transaction rolls back. Outside a transaction, the entry is written immediately.
+When you call `AuditLog::create()` inside a database transaction, the system log entry is written when the transaction commits, through the connection's `afterCommit()`. If the transaction rolls back, the entry is dropped along with its audit log database row. Outside a transaction, the entry is written immediately.
 
 ```php
 use BoldlyGrow\AuditLog\AuditLog;
@@ -1184,10 +1176,18 @@ DB::transaction(function () use ($users) {
 
 - The entry waits for a transaction on the connection of `config('audit-log.database.model')`, which is the transaction that holds its database row. When database persistence is disabled, it waits for a transaction on the default connection.
 - A savepoint (a nested `DB::transaction()`) that rolls back drops only the entries created inside it.
-- A rollback also drops the entries for what it can't undo, such as an API call made inside the transaction, and for the failure that rolled it back. The BoldlyGrow API clients log an entry for each request, so call them outside the transaction, or turn this off. Create a failure event after the transaction, for example in a `catch` block.
+- A rollback also drops the entries for what it can't undo, such as an API call made inside the transaction, and for the failure that rolled it back. The BoldlyGrow API clients log an entry for each request, so call them outside the transaction. Create a failure event after the transaction, for example in a `catch` block.
 - The package's own warnings, such as a missing audit log table, are written immediately.
 - The array that `create()` returns is the same either way.
 - In your application's tests, the `RefreshDatabase` and `DatabaseTransactions` traits wrap each test in a transaction, but Laravel runs after-commit callbacks immediately while only that transaction is open, so log assertions keep working.
+
+To write every entry immediately, as 3.x did by default, set `log.after_commit` to `false` in your published `config/audit-log.php`:
+
+```php
+'log' => [
+    'after_commit' => false,
+],
+```
 
 ## Response Schema
 

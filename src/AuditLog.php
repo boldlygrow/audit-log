@@ -112,9 +112,9 @@ class AuditLog
      * @param  bool              $log                     (optional) Whether to create a system log entry for this event.
      *                                                    This is used in conjunction `transaction` or only returning a
      *                                                    parsed array. With `config('audit-log.log.after_commit')`
-     *                                                    on, an entry created inside a database transaction is
-     *                                                    written when the transaction commits and dropped if it rolls
-     *                                                    back. (default: true)
+     *                                                    on (the default), an entry created inside a database
+     *                                                    transaction is written when the transaction commits and
+     *                                                    dropped if it rolls back. (default: true)
      * @param  array<mixed>      $metadata                (optional) An array of custom metadata that should be included in
      *                                                    the log
      * @param  ?string           $occurred_at             (optional) A datetime that will be formatted with Carbon for when the
@@ -684,7 +684,7 @@ class AuditLog
             LaravelLog::log(level: $level, message: $message, context: $context);
         };
 
-        $connection = config('audit-log.log.after_commit', false) ? self::openTransactionConnection() : null;
+        $connection = config('audit-log.log.after_commit', true) ? self::openTransactionConnection() : null;
 
         if ($connection === null) {
             $write();

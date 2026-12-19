@@ -68,13 +68,12 @@ return [
          | its own entries. Outside a transaction, entries are written
          | immediately either way.
          |
-         | It's off by default, because a rollback would also drop the entries
-         | for what it can't undo, such as an API call made inside the
-         | transaction, and for the failure that rolled it back. Turn it on when
-         | the events that you create inside transactions describe database
-         | changes, and create the others after the transaction.
+         | A rollback also drops the entries for what it can't undo, such as an
+         | API call made inside the transaction, and for the failure that rolled
+         | it back. Create those events after the transaction, or set this to
+         | false to write every entry immediately, as 3.x did by default.
          */
-        'after_commit' => false,
+        'after_commit' => true,
     ],
 
     'database' => [
