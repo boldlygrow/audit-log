@@ -37,12 +37,12 @@ beforeEach(function () {
     Log::spy();
 });
 
-it('writes the entry immediately inside a transaction by default', function () {
+it('drops the entry with the transaction by default', function () {
     try {
         DB::transaction(function () {
             auditAfterCommit('Default');
 
-            expect(loggedAfterCommit('Default'))->toBeTrue();
+            expect(loggedAfterCommit('Default'))->toBeFalse();
 
             throw new RuntimeException('Refused');
         });
@@ -50,25 +50,22 @@ it('writes the entry immediately inside a transaction by default', function () {
         // The transaction was rolled back.
     }
 
-    expect(loggedAfterCommit('Default'))->toBeTrue()
-        ->and(AuditLogModel::where('message', 'Default')->count())->toBe(0);
+    expect(loggedAfterCommit('Default'))->toBeFalse();
 });
 
-it('writes the entry immediately inside a transaction when a published config has no after_commit key', function () {
+it('waits for the commit when a published config has no after_commit key', function () {
     config()->set('audit-log.log', []);
 
     DB::transaction(function () {
         auditAfterCommit('Unset');
 
-        expect(loggedAfterCommit('Unset'))->toBeTrue();
+        expect(loggedAfterCommit('Unset'))->toBeFalse();
     });
+
+    expect(loggedAfterCommit('Unset'))->toBeTrue();
 });
 
 describe('system log entry after commit', function () {
-    beforeEach(function () {
-        config()->set('audit-log.log.after_commit', true);
-    });
-
     it('writes the entry immediately outside a transaction', function () {
         auditAfterCommit('Outside');
 
